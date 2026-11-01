@@ -1,0 +1,74 @@
+name: wiki-js
+x-logging: &default-logging
+  options:
+    max-size: '5m'
+    max-file: '1'
+  driver: json-file
+
+services:
+  app:
+    image: requarks/wiki:latest
+    container_name: wiki-js-app
+    domainname: ${BASE_DOMAIN_NAME:-example.com}
+    hostname: ${BASE_HOST_NAME:-$HOSTNAME}
+    restart: always
+    pull_policy: always
+    logging: *default-logging
+    environment:
+      TZ: ${TZ:-America/New_York}
+      CONTAINER_NAME: wiki-js-app
+      HOSTNAME: ${BASE_HOST_NAME:-$HOSTNAME}
+      DB_TYPE: postgres
+      DB_HOST: wiki-js-db
+      DB_PORT: 5432
+      DB_NAME: ${DB_CREATE_DATABASE_NAME:-wiki-js}
+      DB_USER: ${DB_USER_NAME:-wiki-js}
+      DB_PASS: ${DB_USER_PASS:-replace-with-a-random-password}
+    volumes:
+      - './volumes/data/wiki-js:/data:z'
+    depends_on:
+      wiki-js-db:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:3000']
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    labels:
+      - 'cloudflare.enable=true'
+      - 'cloudflare.service=http://wiki-js-app:3000'
+      - 'cloudflare.hostname=${BASE_HOST_NAME:-$HOSTNAME}'
+    networks:
+      - wiki-js
+      - cloudflare
+
+  wiki-js-db:
+    image: postgres:latest
+    container_name: wiki-js-db
+    domainname: ${BASE_DOMAIN_NAME:-example.com}
+    hostname: wiki-js-db
+    restart: always
+    pull_policy: always
+    logging: *default-logging
+    environment:
+      TZ: ${TZ:-America/New_York}
+      CONTAINER_NAME: wiki-js-db
+      POSTGRES_DB: ${DB_CREATE_DATABASE_NAME:-wiki-js}
+      POSTGRES_USER: ${DB_USER_NAME:-wiki-js}
+      POSTGRES_PASSWORD: ${DB_USER_PASS:-replace-with-a-random-password}
+    volumes:
+      - './volumes/db/postgres/wiki-js:/var/lib/postgresql/data:z'
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - wiki-js
+
+networks:
+  wiki-js:
+    name: wiki-js
+    external: false
+  cloudflare:
+    external: true
